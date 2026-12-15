@@ -883,8 +883,7 @@ class TransactionsView extends GetView<TransactionsController> {
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 
-                foregroundColor: AppColors.textMain(context),
-                side: BorderSide(color: AppColors.border(context)),
+                foregroundColor: Colors.white,
                 elevation: 0,
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(

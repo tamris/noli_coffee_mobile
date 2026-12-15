@@ -9,8 +9,7 @@ import '../../controllers/pos_controller.dart';
 import '../../../shift/controllers/shift_controller.dart';
 import '../../../shift/views/shift_dialogs.dart';
 import 'member_selector_modal.dart';
-import 'spin_session_dialog.dart';
-import 'voucher_validation_dialog.dart';
+import 'redeem_points_dialog.dart';
 
 class PaymentModalView extends StatefulWidget {
   const PaymentModalView({super.key});
@@ -294,7 +293,7 @@ class _PaymentModalViewState extends State<PaymentModalView> {
                                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textMain(context)),
                                         ),
                                         Text(
-                                          'Saldo: ${customer.pointsBalance} Poin • Tukar via Spin Wheel',
+                                          'Saldo: ${customer.pointsBalance} Poin (${customer.pointsRupiahFormatted})',
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
@@ -307,42 +306,25 @@ class _PaymentModalViewState extends State<PaymentModalView> {
                                 ],
                               ),
                             ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: () {
-                                    SpinSessionDialog.show(context, customer: customer);
-                                  },
-                                  icon: const Icon(Icons.casino_rounded, size: 14),
-                                  label: const Text(
-                                    'Spin',
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                  ),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.accent(context),
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: () {
-                                    VoucherValidationDialog.show(context, customer: customer);
-                                  },
-                                  icon: const Icon(Icons.confirmation_number_rounded, size: 14),
-                                  label: const Text(
-                                    'Voucher',
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                  ),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.accentDark(context),
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                ),
-                              ],
+                            TextButton.icon(
+                              onPressed: customer.canRedeem
+                                  ? () {
+                                      RedeemPointsDialog.show(context);
+                                    }
+                                  : null,
+                              icon: const Icon(Icons.stars_rounded, size: 14),
+                              label: Text(
+                                cartController.redeemPoints.value > 0
+                                    ? 'Ubah (${cartController.redeemPoints.value} Poin)'
+                                    : 'Tukar Poin',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.accent(context),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                             ),
                           ],
                         ),

@@ -5,7 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../controllers/cart_controller.dart';
 import 'member_selector_modal.dart';
-import 'spin_session_dialog.dart';
+import 'redeem_points_dialog.dart';
 
 class MemberCartTile extends StatelessWidget {
   final bool isCompact;
@@ -249,7 +249,7 @@ class MemberCartTile extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${customer.formattedPhone} • Saldo: ${customer.pointsBalance} Poin',
+                              '${customer.formattedPhone} • Saldo: ${customer.pointsBalance} Poin (${customer.pointsRupiahFormatted})',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textSub(context),
@@ -280,24 +280,34 @@ class MemberCartTile extends StatelessWidget {
                 ),
               ),
 
-              // Aksi Loyalty NOLI COFFEE: Sesi Spin Wheel Member
+              // Aksi Loyalty Noli Coffee: Tukar Poin untuk Potong Harga
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    SpinSessionDialog.show(context, customer: customer);
-                  },
-                  icon: const Icon(Icons.casino_rounded, size: 14),
-                  label: const Text(
-                    'Buka Sesi Spin Wheel',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                  onPressed: customer.canRedeem
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          RedeemPointsDialog.show(context);
+                        }
+                      : null,
+                  icon: const Icon(Icons.stars_rounded, size: 14),
+                  label: Text(
+                    !customer.canRedeem
+                        ? 'Min. ${customer.minRedeem} Poin untuk Tukar Potongan'
+                        : (hasRedeemed
+                            ? 'Ubah Tukar Poin (${cartController.redeemPoints.value} Poin)'
+                            : 'Tukar Poin (Potong Harga)'),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.accent(context),
                     backgroundColor: AppColors.card(context),
-                    side: BorderSide(color: AppColors.accent(context).withAlpha(110)),
+                    side: BorderSide(
+                      color: customer.canRedeem
+                          ? AppColors.accent(context).withAlpha(110)
+                          : AppColors.border(context),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
                     minimumSize: const Size(0, 32),
                     shape: RoundedRectangleBorder(

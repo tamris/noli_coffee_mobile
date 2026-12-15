@@ -193,7 +193,7 @@ class ReceiptViewDialog {
                             _buildReceiptRow('No. Order', orderNum, isBold: true),
                           ];
                         })(),
-                        _buildReceiptRow('No. Inv', invoice, isBold: true),
+                        _buildReceiptRow('No. Nota', invoice, isBold: true),
                         _buildReceiptRow('Waktu', date),
                         _buildReceiptRow('Kasir', cashier),
                         if ((tableNumber != null &&
@@ -473,7 +473,7 @@ class ReceiptViewDialog {
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    '-- Have a Good Coffee Day --',
+                    '-- Tell People you love them. --',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 9, color: Colors.black45),
                   ),
@@ -608,7 +608,7 @@ class ReceiptViewDialog {
                   const SizedBox(height: 8),
 
                   // 2. Metadata (Left)
-                  _buildMetaRow('No. Inv', invoice),
+                  _buildMetaRow('No. Nota', invoice),
                   _buildMetaRow('Waktu  ', date),
                   _buildMetaRow('Kasir  ', cashier),
                   const SizedBox(height: 8),

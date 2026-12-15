@@ -269,6 +269,7 @@ class OpenBillModel {
       'order_type': orderType,
       'table_number': tableNumber,
       'customer_name': customerName,
+      if (customer != null) 'customer': customer!.toJson(),
       'total': total,
       'subtotal': subtotal,
       'discount': discount,

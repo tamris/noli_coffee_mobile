@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:uuid/uuid.dart';
 import 'storage_service.dart';
 import '../models/shift_model.dart';
 import '../providers/api_provider.dart';
@@ -15,7 +14,6 @@ import '../../modules/open_bills/controllers/open_bills_controller.dart';
 class OfflineSyncService extends GetxService {
   final StorageService _storageService = Get.find<StorageService>();
   final ApiProvider _apiProvider = Get.find<ApiProvider>();
-  final Uuid _uuid = const Uuid();
 
   final RxInt pendingCount = 0.obs;
   final RxInt pendingTxCount = 0.obs;
@@ -72,7 +70,19 @@ class OfflineSyncService extends GetxService {
     int? openBillId,
     int? shiftId,
   }) async {
-    final offlineId = 'OFF-${DateTime.now().millisecondsSinceEpoch}-${_uuid.v4().substring(0, 5).toUpperCase()}';
+    final now = DateTime.now();
+    final yy = (now.year % 100).toString().padLeft(2, '0');
+    final mm = now.month.toString().padLeft(2, '0');
+    final dd = now.day.toString().padLeft(2, '0');
+    final dayKey = '$yy$mm$dd';
+    // Nomor urut offline harian mulai dari 901 (901, 902, ...) agar tetap angka rapi
+    // seperti #901 dan tidak bentrok dengan urutan normal server (001, 002, ...).
+    final todayQueueCount = _storageService.getOfflineQueue().where((t) {
+      final id = t['offline_id']?.toString() ?? '';
+      return id.startsWith('NC-$dayKey-');
+    }).length;
+    final seq = 901 + todayQueueCount;
+    final offlineId = 'NC-$dayKey-$seq';
 
     double calculatedTotal = total ?? 0.0;
     if (calculatedTotal <= 0) {

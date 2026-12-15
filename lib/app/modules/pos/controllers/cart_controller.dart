@@ -507,6 +507,46 @@ class CartController extends GetxController {
           Get.find<OpenBillsController>().fetchOpenBills();
         }
 
+        // Auto-print tiket Barista & Dapur di background (non-blocking, 0 ms delay)
+        final savedInv = (response.data['data'] is Map
+                ? response.data['data']['invoice_number']?.toString()
+                : null) ??
+            (activeOpenBillInvoice.value.isNotEmpty ? activeOpenBillInvoice.value : 'OPEN-BILL');
+        final cafeSettings = Get.isRegistered<PosController>()
+            ? Get.find<PosController>().cafeSettings.value
+            : null;
+        final shouldAutoPrintKitchen = cafeSettings?.autoPrintKitchen ?? false;
+        final hasBaristaOrKitchenPrinter =
+            _printerService.hasPrinterForRole(PrinterRole.barista) ||
+            _printerService.hasPrinterForRole(PrinterRole.kitchen);
+        if (shouldAutoPrintKitchen || hasBaristaOrKitchenPrinter) {
+          final kitchenPayload = {
+            'header': {
+              'shop_name': (cafeSettings?.shopName.isNotEmpty == true)
+                  ? cafeSettings!.shopName
+                  : 'NOLI COFFEE',
+            },
+            'invoice_number': savedInv,
+            'date': DateTime.now().toString().substring(0, 16),
+            'order_type': orderType.value,
+            'table_number': tableNumber.value.isNotEmpty ? tableNumber.value : null,
+            'customer_name': customerName.value.isNotEmpty ? customerName.value : null,
+            'cashier_name': _storageService.user?.name ?? 'Kasir',
+            'items': items
+                .map((e) => {
+                      'name': e.product.name,
+                      'category_name': e.product.categoryName,
+                      'quantity': e.quantity,
+                      'notes': e.fullNotesString,
+                      'addons': e.addons.map((a) => {'name': a.name}).toList(),
+                    })
+                .toList(),
+          };
+          Future<void>(() async {
+            await _printerService.printBaristaAndKitchenTickets(kitchenPayload);
+          });
+        }
+
         AppSnackbar.success('Bill Tersimpan', 'Pesanan open bill meja berhasil disimpan.');
         clearCart();
         return true;
@@ -597,15 +637,44 @@ class CartController extends GetxController {
             ? Get.find<PosController>().cafeSettings.value
             : null;
         final shouldAutoPrintReceipt = cafeSettings?.autoPrintReceipt ?? true;
-        final shouldAutoPrintKitchen = cafeSettings?.autoPrintKitchen ?? false;
+        final hasBaristaOrKitchenPrinter =
+            _printerService.hasPrinterForRole(PrinterRole.barista) ||
+            _printerService.hasPrinterForRole(PrinterRole.kitchen);
+        // Jika checkout berasal dari Open Bill, tiket Barista/Dapur sudah dicetak saat Simpan Bill
+        // sehingga tidak dicetak ulang agar pesanan tidak dibuat dobel.
+        final isFromOpenBill = savedOpenBillId != null;
+        final shouldAutoPrintKitchen = !isFromOpenBill &&
+            (hasBaristaOrKitchenPrinter || (cafeSettings?.autoPrintKitchen ?? false));
 
         final isCashPayment = currentPaymentMethod.toLowerCase() == 'cash';
         final shouldOpenDrawer =
             isCashPayment && grandTotal > 0 && _printerService.hasCashDrawerPrinter();
 
+        final capturedKitchenPayload = {
+          'header': {
+            'shop_name': (cafeSettings?.shopName.isNotEmpty == true)
+                ? cafeSettings!.shopName
+                : 'NOLI COFFEE',
+          },
+          'invoice_number': txData['invoice_number'] ?? 'INV',
+          'date': DateTime.now().toString().substring(0, 16),
+          'order_type': currentOrderType,
+          'table_number': savedTable.isNotEmpty ? savedTable : null,
+          'customer_name': savedCustomer.isNotEmpty ? savedCustomer : null,
+          'cashier_name': _storageService.user?.name ?? 'Kasir',
+          'items': items
+              .map((e) => {
+                    'name': e.product.name,
+                    'category_name': e.product.categoryName,
+                    'quantity': e.quantity,
+                    'notes': e.fullNotesString,
+                    'addons': e.addons.map((a) => {'name': a.name}).toList(),
+                  })
+              .toList(),
+        };
+
         if (receiptPayload != null &&
             (shouldAutoPrintReceipt || shouldAutoPrintKitchen || shouldOpenDrawer)) {
-          final dynamic capturedTxData = txData;
           final dynamic capturedReceiptPayload = receiptPayload;
           Future<void>(() async {
             try {
@@ -618,55 +687,11 @@ class CartController extends GetxController {
               } else if (shouldOpenDrawer) {
                 await _printerService.openCashDrawer();
               }
-              final hasBaristaOrKitchenPrinter =
-                  _printerService.hasPrinterForRole(PrinterRole.barista) ||
-                  _printerService.hasPrinterForRole(PrinterRole.kitchen) ||
-                  _storageService.kitchenPrinterMode != 'same';
-              if (shouldAutoPrintKitchen && hasBaristaOrKitchenPrinter) {
-                final txId = int.tryParse(
-                  ((capturedTxData is Map
-                              ? (capturedTxData['id'] ?? capturedTxData['transaction_id'])
-                              : null) ??
-                          (capturedReceiptPayload is Map
-                              ? capturedReceiptPayload['transaction_id']
-                              : null) ??
-                          '')
-                      .toString(),
-                );
-                if (txId != null && txId > 0) {
-                  try {
-                    final kRes = await _apiProvider.get(ApiConstants.kitchenTickets(txId));
-                    if (kRes.statusCode == 200 && kRes.data['success'] == true) {
-                      final kData = kRes.data['data'] as Map<String, dynamic>;
-                      final barista = kData['barista'] as Map<String, dynamic>?;
-                      final kitchen = kData['kitchen'] as Map<String, dynamic>?;
-                      if (_printerService.hasPrinterForRole(PrinterRole.barista) &&
-                          barista != null &&
-                          barista['has_items'] == true &&
-                          barista['escpos_base64'] != null) {
-                        await _printerService.printRawBase64(
-                          barista['escpos_base64'].toString(),
-                          label: 'Tiket Barista',
-                          role: PrinterRole.barista,
-                        );
-                      }
-                      if (_printerService.hasPrinterForRole(PrinterRole.kitchen) &&
-                          kitchen != null &&
-                          kitchen['has_items'] == true &&
-                          kitchen['escpos_base64'] != null) {
-                        await _printerService.printRawBase64(
-                          kitchen['escpos_base64'].toString(),
-                          label: 'Tiket Dapur',
-                          role: PrinterRole.kitchen,
-                        );
-                      }
-                    }
-                  } catch (_) {
-                    await _printerService.printKitchenReceipt(capturedReceiptPayload);
-                  }
-                } else {
-                  await _printerService.printKitchenReceipt(capturedReceiptPayload);
+              if (shouldAutoPrintKitchen) {
+                if (shouldAutoPrintReceipt) {
+                  await Future.delayed(const Duration(milliseconds: 350));
                 }
+                await _printerService.printBaristaAndKitchenTickets(capturedKitchenPayload);
               }
             } catch (_) {}
           });
@@ -678,17 +703,23 @@ class CartController extends GetxController {
           if (savedTable.isNotEmpty) {
             posCtrl.freeTable(savedTable);
           }
-          posCtrl.fetchOpenBillsCount();
+          if (savedOpenBillId != null) {
+            posCtrl.fetchOpenBillsCount();
+          }
         }
 
-        // Hapus open bill jika transaksi ini menyelesaikan bill tersebut
-        await _storageService.removeOpenBillOnCheckout(
-          billId: savedOpenBillId,
-          tableNumber: savedTable,
-          isOfflineCheckout: false,
-        );
+        // Hapus open bill lokal di background agar dialog sukses tampil instan
+        if (savedOpenBillId != null || savedTable.isNotEmpty) {
+          Future<void>(() async {
+            await _storageService.removeOpenBillOnCheckout(
+              billId: savedOpenBillId,
+              tableNumber: savedTable,
+              isOfflineCheckout: false,
+            );
+          });
+        }
 
-        if (Get.isRegistered<OpenBillsController>()) {
+        if (savedOpenBillId != null && Get.isRegistered<OpenBillsController>()) {
           Get.find<OpenBillsController>().fetchOpenBills();
         }
 
@@ -698,10 +729,6 @@ class CartController extends GetxController {
 
         if (Get.isRegistered<ShiftController>()) {
           Get.find<ShiftController>().fetchCurrentShift();
-        }
-
-        if (Get.isRegistered<PosController>()) {
-          Get.find<PosController>().fetchBootstrap(isSilent: true);
         }
 
         final kitchenItems = items.map((e) => {
@@ -805,6 +832,7 @@ class CartController extends GetxController {
         'customer_name': savedCustomer.isNotEmpty ? savedCustomer : null,
         'items': items.map((e) => {
           'name': e.product.name,
+          'category_name': e.product.categoryName,
           'quantity': e.quantity,
           'notes': e.fullNotesString,
           'addons': e.addons.map((a) => {'name': a.name}).toList(),
@@ -876,6 +904,41 @@ class CartController extends GetxController {
           amount: grandTotal,
           paymentMethod: cleanPaymentMethod,
         );
+      }
+
+      // Auto-print struk Customer + Tiket Barista & Dapur di background saat offline
+      final offlineCafeSettings = posCtrl?.cafeSettings.value;
+      final offlineAutoPrintReceipt = offlineCafeSettings?.autoPrintReceipt ?? true;
+      final offlineHasBaristaOrKitchen =
+          _printerService.hasPrinterForRole(PrinterRole.barista) ||
+          _printerService.hasPrinterForRole(PrinterRole.kitchen);
+      final offlineIsFromOpenBill = savedOpenBillId != null;
+      final offlineAutoPrintKitchen = !offlineIsFromOpenBill &&
+          (offlineHasBaristaOrKitchen || (offlineCafeSettings?.autoPrintKitchen ?? false));
+      final offlineIsCash = currentPaymentMethod.toLowerCase() == 'cash';
+      final offlineOpenDrawer =
+          offlineIsCash && grandTotal > 0 && _printerService.hasCashDrawerPrinter();
+
+      if (offlineAutoPrintReceipt || offlineAutoPrintKitchen || offlineOpenDrawer) {
+        Future<void>(() async {
+          try {
+            if (offlineAutoPrintReceipt &&
+                _printerService.hasPrinterForRole(PrinterRole.customer)) {
+              await _printerService.printReceipt(
+                offlineReceiptPayload,
+                triggerCashDrawer: offlineOpenDrawer,
+              );
+            } else if (offlineOpenDrawer) {
+              await _printerService.openCashDrawer();
+            }
+            if (offlineAutoPrintKitchen) {
+              if (offlineAutoPrintReceipt) {
+                await Future.delayed(const Duration(milliseconds: 350));
+              }
+              await _printerService.printBaristaAndKitchenTickets(offlineKitchenPayload);
+            }
+          } catch (_) {}
+        });
       }
 
       PaymentSuccessDialog.show(

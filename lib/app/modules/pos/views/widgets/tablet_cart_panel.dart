@@ -7,7 +7,8 @@ import '../../controllers/cart_controller.dart';
 import 'payment_modal_view.dart';
 import 'product_customization_sheet.dart';
 import 'order_header_card.dart';
-import 'voucher_validation_dialog.dart';
+import 'member_selector_modal.dart';
+import 'redeem_points_dialog.dart';
 
 class TabletCartPanel extends StatelessWidget {
   const TabletCartPanel({super.key});
@@ -529,7 +530,7 @@ class TabletCartPanel extends StatelessWidget {
                     children: [
                       Expanded(child: _buildDiscountButton(context)),
                       const SizedBox(width: 8),
-                      Expanded(child: _buildVoucherButton(context)),
+                      Expanded(child: _buildRedeemPointsButton(context)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -545,10 +546,10 @@ class TabletCartPanel extends StatelessWidget {
                       '-${CurrencyFormatter.format(cartController.discountAmount)}',
                       color: AppColors.danger,
                     ),
-                  if (cartController.voucherDiscountAmount > 0)
+                  if (cartController.pointsDiscountAmount > 0)
                     _buildSummaryRow(
-                      cartController.appliedVoucherSummaryLabel,
-                      '-${CurrencyFormatter.format(cartController.voucherDiscountAmount)}',
+                      'Potongan Poin (${cartController.redeemPoints.value} Poin)',
+                      '-${CurrencyFormatter.format(cartController.pointsDiscountAmount)}',
                       color: AppColors.accentDark(context),
                     ),
                   if (cartController.taxAmount > 0 && cartController.taxMode.value != 'include')
@@ -775,45 +776,57 @@ class TabletCartPanel extends StatelessWidget {
     });
   }
 
-  Widget _buildVoucherButton(BuildContext context) {
+  Widget _buildRedeemPointsButton(BuildContext context) {
     final cartController = Get.find<CartController>();
     return Obx(() {
-      final hasVoucher = cartController.hasVoucher;
-      final code = cartController.appliedVoucherCode.value;
+      final customer = cartController.selectedCustomer.value;
+      final redeemed = cartController.redeemPoints.value;
+      final hasRedeemed = redeemed > 0;
 
       return InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => VoucherValidationDialog.show(
-          context,
-          customer: cartController.selectedCustomer.value,
-        ),
+        onTap: () {
+          if (customer == null) {
+            MemberSelectorModal.show(context);
+          } else if (customer.canRedeem) {
+            RedeemPointsDialog.show(context);
+          } else {
+            Get.snackbar(
+              'Poin Belum Cukup',
+              'Minimal ${customer.minRedeem} poin untuk ditukar potongan harga (Saldo: ${customer.pointsBalance} poin).',
+              snackPosition: SnackPosition.BOTTOM,
+              backgroundColor: AppColors.warning,
+              colorText: Colors.white,
+            );
+          }
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            color: hasVoucher ? AppColors.accentSoft(context) : AppColors.surface(context),
+            color: hasRedeemed ? AppColors.accentSoft(context) : AppColors.surface(context),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: hasVoucher ? AppColors.accent(context) : AppColors.border(context),
+              color: hasRedeemed ? AppColors.accent(context) : AppColors.border(context),
             ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                Icons.confirmation_number_rounded,
+                Icons.stars_rounded,
                 size: 15,
-                color: hasVoucher ? AppColors.accent(context) : AppColors.textSub(context),
+                color: hasRedeemed ? AppColors.accent(context) : AppColors.textSub(context),
               ),
               const SizedBox(width: 5),
               Flexible(
                 child: Text(
-                  hasVoucher ? code : 'Voucher',
+                  hasRedeemed ? '-$redeemed Poin' : 'Tukar Poin',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: hasVoucher ? AppColors.accentDark(context) : AppColors.textMain(context),
+                    color: hasRedeemed ? AppColors.accentDark(context) : AppColors.textMain(context),
                   ),
                 ),
               ),

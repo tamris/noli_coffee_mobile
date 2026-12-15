@@ -423,13 +423,17 @@ class _RedeemPointsDialogState extends State<RedeemPointsDialog> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppColors.lightBorder,
+                        disabledForegroundColor: AppColors.textSecondary,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       child: Text(
-                        _selectedPoints > 0
-                            ? 'Terapkan Tukar $_selectedPoints Poin'
-                            : 'Simpan',
+                        _selectedPoints > 0 && _selectedPoints < minPts
+                            ? 'Minimal Tukar $minPts Poin'
+                            : (_selectedPoints > 0
+                                ? 'Terapkan Tukar $_selectedPoints Poin'
+                                : 'Simpan'),
                         style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
                       ),
                     ),
