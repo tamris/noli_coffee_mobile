@@ -12,8 +12,8 @@ class ReleaseNote {
 
 class AppConstants {
   static const String appName = 'Noli Coffee POS';
-  static const String appVersion = '1.0.0';
-  static const String appBuild = '1';
+  static const String appVersion = '1.0.1';
+  static const String appBuild = '2';
   static const String appReleaseType = 'Stabil';
 
   static String get fullVersion => 'v$appVersion+$appBuild';
@@ -22,6 +22,16 @@ class AppConstants {
 
   /// Catatan pembaruan aplikasi (tambahkan versi baru di paling atas)
   static const List<ReleaseNote> releaseNotes = [
+    ReleaseNote(
+      version: '1.0.1',
+      date: '17 Des 2026',
+      highlights: [
+        'Buka daftar Open Bill, simpan bill, dan pembayaran kasir lebih cepat dan responsif.',
+        'Koneksi printer Bluetooth & LAN lebih stabil, bebas tabrakan cetak, dan otomatis bangun saat standby.',
+        'Nomor order tampil di Tiket Barista & Dapur, tampilan WiFi struk lebih rapi, serta logo sinkron otomatis dari Admin Web.',
+        'Perbaikan perhitungan pajak & diskon saat memuat Open Bill serta pelunasan Open Bill saat offline.',
+      ],
+    ),
     ReleaseNote(
       version: '1.0.0',
       date: '15 Des 2026',

@@ -346,9 +346,13 @@ class CartController extends GetxController {
     discountPercent.value = bill.discount > 0 && bill.subtotal > 0
         ? ((bill.discount / bill.subtotal) * 100).roundToDouble()
         : 0.0;
-    taxPercent.value = bill.tax > 0 && (bill.subtotal - bill.discount) > 0
-        ? ((bill.tax / (bill.subtotal - bill.discount)) * 100).roundToDouble()
-        : 0.0;
+    // Pertahankan pengaturan pajak global dari Admin Web (cafeSettings yang sudah diterapkan oleh clearCart).
+    // Hanya gunakan fallback dari bill.tax jika PosController belum terdaftar (misal di unit test).
+    if (!Get.isRegistered<PosController>()) {
+      taxPercent.value = bill.tax > 0 && (bill.subtotal - bill.discount) > 0
+          ? ((bill.tax / (bill.subtotal - bill.discount)) * 100).roundToDouble()
+          : 0.0;
+    }
 
     for (var detail in bill.details) {
       // 1. Cari produk berdasarkan ID yang valid
@@ -387,7 +391,7 @@ class CartController extends GetxController {
 
   /// Simpan / Tahan Pesanan sebagai Open Bill (Meja / Nama Pelanggan)
   Future<bool> saveOpenBill({BuildContext? context}) async {
-    if (isCartEmpty) {
+    if (isProcessing.value || isCartEmpty) {
       return false;
     }
 
@@ -414,12 +418,24 @@ class CartController extends GetxController {
         ? activeOpenBillId.value!
         : -(DateTime.now().millisecondsSinceEpoch % 1000000);
 
+    final yy = (now.year % 100).toString().padLeft(2, '0');
+    final mm = now.month.toString().padLeft(2, '0');
+    final dd = now.day.toString().padLeft(2, '0');
+    final dayKey = '$yy$mm$dd';
+    final offlineSeq = 801 + _storageService.getOfflineOpenBills().length;
+    final offlineInvoice = (activeOpenBillInvoice.value.isNotEmpty)
+        ? activeOpenBillInvoice.value
+        : 'NC-$dayKey-$offlineSeq';
+
     final offlineOpenBill = {
       'id': billId,
-      'invoice_number': 'BILL-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      'invoice_number': offlineInvoice,
       'order_type': orderType.value,
       'table_number': tableNumber.value.isNotEmpty ? tableNumber.value : null,
       'customer_name': customerName.value.isNotEmpty ? customerName.value : null,
+      if (selectedCustomer.value != null) 'customer_id': selectedCustomer.value!.id,
+      if (selectedCustomer.value != null) 'customer_phone': selectedCustomer.value!.phone,
+      if (selectedCustomer.value != null) 'customer': selectedCustomer.value!.toJson(),
       'total': grandTotal,
       'subtotal': subtotal,
       'discount': discountAmount,
@@ -443,13 +459,50 @@ class CartController extends GetxController {
       }).toList(),
     };
 
+    void triggerOpenBillKitchenPrint(String invNumber) {
+      final cafeSettings = Get.isRegistered<PosController>()
+          ? Get.find<PosController>().cafeSettings.value
+          : null;
+      final shouldAutoPrintKitchen = cafeSettings?.autoPrintKitchen ?? false;
+      final hasBaristaOrKitchenPrinter =
+          _printerService.hasPrinterForRole(PrinterRole.barista) ||
+          _printerService.hasPrinterForRole(PrinterRole.kitchen);
+      if (shouldAutoPrintKitchen || hasBaristaOrKitchenPrinter) {
+        final kitchenPayload = {
+          'header': {
+            'shop_name': (cafeSettings?.shopName.isNotEmpty == true)
+                ? cafeSettings!.shopName
+                : 'NOLI COFFEE',
+          },
+          'invoice_number': invNumber,
+          'date': DateTime.now().toString().substring(0, 16),
+          'order_type': orderType.value,
+          'table_number': tableNumber.value.isNotEmpty ? tableNumber.value : null,
+          'customer_name': customerName.value.isNotEmpty ? customerName.value : null,
+          'cashier_name': _storageService.user?.name ?? 'Kasir',
+          'items': items
+              .map((e) => {
+                    'name': e.product.name,
+                    'category_name': e.product.categoryName,
+                    'quantity': e.quantity,
+                    'notes': e.fullNotesString,
+                    'addons': e.addons.map((a) => {'name': a.name}).toList(),
+                  })
+              .toList(),
+        };
+        Future<void>(() async {
+          await _printerService.printBaristaAndKitchenTickets(kitchenPayload);
+        });
+      }
+    }
+
     try {
-      if (_storageService.isOfflineToken) {
+      if (_storageService.isOfflineToken && _apiProvider.isOnline.value) {
         await _apiProvider.ensureAuthenticated();
       }
 
       if (_storageService.isOfflineToken) {
-        // Mode Offline: Simpan langsung ke penyimpanan lokal
+        // Mode Offline: Simpan langsung ke penyimpanan lokal (0 ms)
         await _storageService.saveOfflineOpenBill(offlineOpenBill);
         if (billId > 0) {
           await _storageService.removeCachedServerOpenBill(billId);
@@ -458,7 +511,7 @@ class CartController extends GetxController {
         if (Get.isRegistered<PosController>()) {
           final posCtrl = Get.find<PosController>();
           if (tableNumber.value.isNotEmpty) {
-            posCtrl.markTableOccupied(tableNumber.value);
+            posCtrl.markTableOccupied(tableNumber.value, refreshFromServer: false);
           }
           posCtrl.fetchOpenBillsCount();
         }
@@ -467,6 +520,7 @@ class CartController extends GetxController {
           Get.find<OpenBillsController>().fetchOpenBills();
         }
 
+        triggerOpenBillKitchenPrint(offlineInvoice);
         AppSnackbar.warning('Bill Tersimpan (Offline)', 'Pesanan open bill tersimpan di memori kasir (Offline).');
         clearCart();
         return true;
@@ -488,64 +542,36 @@ class CartController extends GetxController {
       final response = await _apiProvider.post(
         ApiConstants.openBills,
         data: payload,
+        options: _apiProvider.fastPosOptions(),
       );
 
       if (response.data != null && response.data['success'] == true) {
+        final isNewOpenBill = activeOpenBillId.value == null;
         if (activeOpenBillId.value != null) {
-          await _storageService.removeOfflineOpenBill(activeOpenBillId.value!);
+          Future<void>(() => _storageService.removeOfflineOpenBill(activeOpenBillId.value!));
         }
 
         if (Get.isRegistered<PosController>()) {
           final posCtrl = Get.find<PosController>();
           if (tableNumber.value.isNotEmpty) {
-            posCtrl.markTableOccupied(tableNumber.value);
+            posCtrl.markTableOccupied(tableNumber.value, refreshFromServer: false);
           }
-          posCtrl.fetchOpenBillsCount();
+          if (isNewOpenBill) {
+            posCtrl.updateOpenBillsCount(posCtrl.activeOpenBillsCount.value + 1);
+          }
+          // Sinkronkan jumlah & snapshot open bills 1x saja di background
+          Future<void>(() => posCtrl.fetchOpenBillsCount());
         }
 
         if (Get.isRegistered<OpenBillsController>()) {
-          Get.find<OpenBillsController>().fetchOpenBills();
+          Future<void>(() => Get.find<OpenBillsController>().fetchOpenBills());
         }
 
-        // Auto-print tiket Barista & Dapur di background (non-blocking, 0 ms delay)
         final savedInv = (response.data['data'] is Map
                 ? response.data['data']['invoice_number']?.toString()
                 : null) ??
-            (activeOpenBillInvoice.value.isNotEmpty ? activeOpenBillInvoice.value : 'OPEN-BILL');
-        final cafeSettings = Get.isRegistered<PosController>()
-            ? Get.find<PosController>().cafeSettings.value
-            : null;
-        final shouldAutoPrintKitchen = cafeSettings?.autoPrintKitchen ?? false;
-        final hasBaristaOrKitchenPrinter =
-            _printerService.hasPrinterForRole(PrinterRole.barista) ||
-            _printerService.hasPrinterForRole(PrinterRole.kitchen);
-        if (shouldAutoPrintKitchen || hasBaristaOrKitchenPrinter) {
-          final kitchenPayload = {
-            'header': {
-              'shop_name': (cafeSettings?.shopName.isNotEmpty == true)
-                  ? cafeSettings!.shopName
-                  : 'NOLI COFFEE',
-            },
-            'invoice_number': savedInv,
-            'date': DateTime.now().toString().substring(0, 16),
-            'order_type': orderType.value,
-            'table_number': tableNumber.value.isNotEmpty ? tableNumber.value : null,
-            'customer_name': customerName.value.isNotEmpty ? customerName.value : null,
-            'cashier_name': _storageService.user?.name ?? 'Kasir',
-            'items': items
-                .map((e) => {
-                      'name': e.product.name,
-                      'category_name': e.product.categoryName,
-                      'quantity': e.quantity,
-                      'notes': e.fullNotesString,
-                      'addons': e.addons.map((a) => {'name': a.name}).toList(),
-                    })
-                .toList(),
-          };
-          Future<void>(() async {
-            await _printerService.printBaristaAndKitchenTickets(kitchenPayload);
-          });
-        }
+            offlineInvoice;
+        triggerOpenBillKitchenPrint(savedInv);
 
         AppSnackbar.success('Bill Tersimpan', 'Pesanan open bill meja berhasil disimpan.');
         clearCart();
@@ -555,7 +581,14 @@ class CartController extends GetxController {
         return false;
       }
     } catch (e) {
-      // Fallback offline saat request jaringan gagal
+      // PENTING: Jika error berasal dari validasi/respons server (4xx/5xx), tampilkan errornya
+      // dan JANGAN simpan ke offline storage agar data tidak rusak/duplikat!
+      if (!ApiProvider.isNetworkError(e)) {
+        AppSnackbar.danger('Gagal Simpan Bill', ApiProvider.getErrorMessage(e));
+        return false;
+      }
+
+      // Fallback offline murni saat request jaringan putus/timeout
       await _storageService.saveOfflineOpenBill(offlineOpenBill);
       if (billId > 0) {
         await _storageService.removeCachedServerOpenBill(billId);
@@ -564,7 +597,7 @@ class CartController extends GetxController {
       if (Get.isRegistered<PosController>()) {
         final posCtrl = Get.find<PosController>();
         if (tableNumber.value.isNotEmpty) {
-          posCtrl.markTableOccupied(tableNumber.value);
+          posCtrl.markTableOccupied(tableNumber.value, refreshFromServer: false);
         }
         posCtrl.fetchOpenBillsCount();
       }
@@ -573,6 +606,7 @@ class CartController extends GetxController {
         Get.find<OpenBillsController>().fetchOpenBills();
       }
 
+      triggerOpenBillKitchenPrint(offlineInvoice);
       AppSnackbar.warning(
         'Bill Tersimpan (Offline)',
         'Koneksi server terputus. Pesanan meja disimpan di memori kasir (Offline).',
@@ -585,7 +619,13 @@ class CartController extends GetxController {
   }
 
   /// Proses Checkout / Pembayaran Transaksi
-  Future<bool> processCheckout({BuildContext? context}) async {
+  Future<bool> processCheckout({
+    BuildContext? context,
+    VoidCallback? onBeforeShowSuccess,
+  }) async {
+    if (isProcessing.value) {
+      return false;
+    }
     if (isCartEmpty) {
       AppSnackbar.warning('Keranjang Kosong', 'Pilih menu terlebih dahulu untuk checkout.');
       return false;
@@ -625,6 +665,7 @@ class CartController extends GetxController {
       final response = await _apiProvider.post(
         ApiConstants.checkout,
         data: payload,
+        options: _apiProvider.fastPosOptions(),
       );
 
       if (response.data != null && response.data['success'] == true) {
@@ -697,14 +738,15 @@ class CartController extends GetxController {
           });
         }
 
-        // Bebaskan meja jika sebelumnya open bill / dine in
+        // Bebaskan meja secara instan jika sebelumnya open bill / dine in
         if (Get.isRegistered<PosController>()) {
           final posCtrl = Get.find<PosController>();
           if (savedTable.isNotEmpty) {
-            posCtrl.freeTable(savedTable);
+            posCtrl.freeTable(savedTable, refreshFromServer: false);
           }
           if (savedOpenBillId != null) {
-            posCtrl.fetchOpenBillsCount();
+            posCtrl.updateOpenBillsCount(max(0, posCtrl.activeOpenBillsCount.value - 1));
+            Future<void>(() => posCtrl.fetchOpenBillsCount());
           }
         }
 
@@ -759,6 +801,9 @@ class CartController extends GetxController {
           'items': kitchenItems,
         };
 
+        // Tutup modal pembayaran tepat sebelum menampilkan dialog sukses
+        onBeforeShowSuccess?.call();
+
         // Tampilkan dialog sukses transaksi
         PaymentSuccessDialog.show(
           invoiceNumber: txData['invoice_number'] ?? 'INV',
@@ -780,7 +825,13 @@ class CartController extends GetxController {
         return false;
       }
     } catch (e) {
-      // Offline fallback: jika error koneksi, simpan ke queue offline
+      // PENTING: Jika error dari validasi/respons server (422/403/404/500), JANGAN masukkan ke offline queue!
+      if (!ApiProvider.isNetworkError(e)) {
+        AppSnackbar.danger('Transaksi Gagal', ApiProvider.getErrorMessage(e));
+        return false;
+      }
+
+      // Offline fallback murni jika koneksi internet putus / timeout: simpan ke queue offline
       final activeShiftId = Get.isRegistered<ShiftController>()
           ? Get.find<ShiftController>().currentShift.value?.id
           : _storageService.activeShift?.id;
@@ -801,6 +852,28 @@ class CartController extends GetxController {
         openBillId: activeOpenBillId.value,
         shiftId: activeShiftId,
       );
+
+      // Bersihkan Open Bill & bebaskan meja jika transaksi offline ini melunasi Open Bill aktif
+      if (savedOpenBillId != null || savedTable.isNotEmpty) {
+        await _storageService.removeOpenBillOnCheckout(
+          billId: savedOpenBillId,
+          tableNumber: savedTable,
+          isOfflineCheckout: true,
+        );
+        if (Get.isRegistered<PosController>()) {
+          final posCtrl = Get.find<PosController>();
+          if (savedTable.isNotEmpty) {
+            posCtrl.freeTable(savedTable, refreshFromServer: false);
+          }
+          if (savedOpenBillId != null) {
+            posCtrl.updateOpenBillsCount(max(0, posCtrl.activeOpenBillsCount.value - 1));
+            posCtrl.fetchOpenBillsCount();
+          }
+        }
+        if (savedOpenBillId != null && Get.isRegistered<OpenBillsController>()) {
+          Get.find<OpenBillsController>().fetchOpenBills();
+        }
+      }
 
       AppSnackbar.warning(
         'Tersimpan Offline',
@@ -941,6 +1014,8 @@ class CartController extends GetxController {
           } catch (_) {}
         });
       }
+
+      onBeforeShowSuccess?.call();
 
       PaymentSuccessDialog.show(
         invoiceNumber: offlineId,

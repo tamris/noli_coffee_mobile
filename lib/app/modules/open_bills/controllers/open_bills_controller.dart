@@ -28,8 +28,8 @@ class OpenBillsController extends GetxController {
   }
 
   /// Ambil daftar seluruh bill aktif (pending) dari Server + Offline Storage
+  /// Menggunakan pola Stale-While-Revalidate: tampilkan cache lokal dalam 0 ms, lalu refresh server di latar belakang.
   Future<void> fetchOpenBills() async {
-    isLoading.value = true;
     try {
       final completedIds = _storageService.getOfflineCompletedServerBillIds();
 
@@ -70,19 +70,28 @@ class OpenBillsController extends GetxController {
         }).toList();
       }
 
-      // Jika offline mode, langsung gunakan gabungan data lokal (offline + cached server)
+      // Render data lokal seketika (0 ms) agar halaman Open Bills langsung tampil tanpa spinner jika cache tersedia
+      final instantList = filterList(combinedLocal);
+      if (instantList.isNotEmpty || openBills.isNotEmpty) {
+        openBills.assignAll(instantList);
+      } else {
+        isLoading.value = true;
+      }
+
+      // Jika offline mode, langsung selesai dengan data lokal
       if (_storageService.isOfflineToken) {
-        openBills.assignAll(filterList(combinedLocal));
+        openBills.assignAll(instantList);
         if (Get.isRegistered<PosController>()) {
-          Get.find<PosController>().fetchOpenBillsCount();
+          Get.find<PosController>().updateOpenBillsCount(combinedLocal.length);
         }
         return;
       }
 
-      // 3. Jika online, ambil data dari server dan simpan snapshot-nya
+      // 3. Jika online, ambil data terbaru dari server dengan fast timeout
       final response = await _apiProvider.get(
         ApiConstants.openBills,
         queryParameters: query.isNotEmpty ? {'search': query} : null,
+        options: _apiProvider.fastPosOptions(),
       );
 
       if (response.data != null && response.data['success'] == true) {
@@ -252,24 +261,30 @@ class OpenBillsController extends GetxController {
         return;
       }
 
-      // 3. Jika online, batalkan ke server
+      // 3. Jika online, batalkan ke server dengan fast timeout
       final response = await _apiProvider.post(
         ApiConstants.cancelOpenBill(bill.id),
+        options: _apiProvider.fastPosOptions(),
       );
       if (response.data != null && response.data['success'] == true) {
+        // Optimistic UI: langsung hapus dari daftar di layar tanpa menunggu GET ulang
+        openBills.removeWhere((b) => b.id == bill.id);
         await _storageService.removeOfflineOpenBill(bill.id);
         await _storageService.removeCachedServerOpenBill(bill.id);
-        if (bill.tableNumber != null && bill.tableNumber!.isNotEmpty) {
-          if (Get.isRegistered<PosController>()) {
-            Get.find<PosController>().freeTable(bill.tableNumber!);
+        if (Get.isRegistered<PosController>()) {
+          final posCtrl = Get.find<PosController>();
+          if (bill.tableNumber != null && bill.tableNumber!.isNotEmpty) {
+            posCtrl.freeTable(bill.tableNumber!, refreshFromServer: false);
           }
+          posCtrl.updateOpenBillsCount(openBills.length);
         }
 
         AppSnackbar.success(
           'Bill Dibatalkan',
           response.data['message'] ?? 'Bill berhasil dibatalkan.',
         );
-        await fetchOpenBills();
+        // Sinkronkan di latar belakang tanpa memblokir UI
+        Future<void>(() => fetchOpenBills());
       } else {
         AppSnackbar.danger(
           'Gagal Membatalkan',
@@ -277,23 +292,30 @@ class OpenBillsController extends GetxController {
         );
       }
     } catch (e) {
-      // Fallback jika request server gagal: hapus dari penyimpanan lokal
+      if (!ApiProvider.isNetworkError(e)) {
+        AppSnackbar.danger('Gagal Membatalkan', ApiProvider.getErrorMessage(e));
+        return;
+      }
+      // Fallback hanya jika murni kendala jaringan: hapus dari penyimpanan lokal
+      openBills.removeWhere((b) => b.id == bill.id);
       await _storageService.removeOfflineOpenBill(bill.id);
       if (bill.id > 0) {
         await _storageService.removeCachedServerOpenBill(bill.id);
         await _storageService.addOfflineCompletedServerBillId(bill.id);
       }
 
-      if (bill.tableNumber != null && bill.tableNumber!.isNotEmpty) {
-        if (Get.isRegistered<PosController>()) {
-          Get.find<PosController>().freeTable(bill.tableNumber!);
+      if (Get.isRegistered<PosController>()) {
+        final posCtrl = Get.find<PosController>();
+        if (bill.tableNumber != null && bill.tableNumber!.isNotEmpty) {
+          posCtrl.freeTable(bill.tableNumber!, refreshFromServer: false);
         }
+        posCtrl.updateOpenBillsCount(openBills.length);
       }
       AppSnackbar.warning(
         'Bill Dibatalkan (Offline)',
         'Kendala koneksi. Bill dibatalkan di penyimpanan lokal kasir.',
       );
-      await fetchOpenBills();
+      Future<void>(() => fetchOpenBills());
     } finally {
       isLoading.value = false;
     }

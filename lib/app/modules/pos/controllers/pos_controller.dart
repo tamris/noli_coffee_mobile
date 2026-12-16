@@ -42,6 +42,7 @@ class PosController extends GetxController with WidgetsBindingObserver {
   Timer? _searchDebounce;
   Timer? _autoSyncTimer;
   bool _isHandlingAutoLogout = false;
+  bool _isFetchingOpenBillsCount = false;
 
   Future<bool> _checkSessionCutoff() async {
     if (_isHandlingAutoLogout) return true;
@@ -69,9 +70,8 @@ class PosController extends GetxController with WidgetsBindingObserver {
       if (expired) return;
       // 1. Muat cache lokal terlebih dahulu agar UI instan dan siap offline
       _loadCachedBootstrap();
-      // 2. Ambil data terbaru dari backend
+      // 2. Ambil data terbaru dari backend (bootstrap sudah menyertakan open_bills_count & occupied_tables)
       fetchBootstrap();
-      fetchOpenBillsCount();
       // 3. Silent background sync setiap 30 detik agar perubahan pajak/harga & cutoff 05:00 langsung sinkron
       _autoSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
         if (await _checkSessionCutoff()) return;
@@ -403,18 +403,24 @@ class PosController extends GetxController with WidgetsBindingObserver {
     }
   }
 
-  /// Tandai meja terisi setelah save open bill / checkout dine in
-  void markTableOccupied(String table) {
-    if (!occupiedTables.contains(table)) {
+  /// Tandai meja terisi secara instan di UI
+  void markTableOccupied(String table, {bool refreshFromServer = true}) {
+    if (table.isNotEmpty && !occupiedTables.contains(table)) {
       occupiedTables.add(table);
     }
-    fetchOpenBillsCount();
+    if (refreshFromServer) {
+      fetchOpenBillsCount();
+    }
   }
 
-  /// Hapus meja dari daftar terisi setelah selesai bayar / void
-  void freeTable(String table) {
-    occupiedTables.remove(table);
-    fetchOpenBillsCount();
+  /// Hapus meja dari daftar terisi secara instan di UI
+  void freeTable(String table, {bool refreshFromServer = true}) {
+    if (table.isNotEmpty) {
+      occupiedTables.remove(table);
+    }
+    if (refreshFromServer) {
+      fetchOpenBillsCount();
+    }
   }
 
 
@@ -423,8 +429,18 @@ class PosController extends GetxController with WidgetsBindingObserver {
     activeOpenBillsCount.value = newCount;
   }
 
-  /// Ambil jumlah open bill aktif (Server + Offline Lokal)
+  /// Ambil jumlah open bill aktif (Server + Offline Lokal) dengan guard anti-request ganda
   Future<void> fetchOpenBillsCount() async {
+    if (_isFetchingOpenBillsCount) return;
+    _isFetchingOpenBillsCount = true;
+    try {
+      await _fetchOpenBillsCountInternal();
+    } finally {
+      _isFetchingOpenBillsCount = false;
+    }
+  }
+
+  Future<void> _fetchOpenBillsCountInternal() async {
     final completedIds = _storageService.getOfflineCompletedServerBillIds();
     final offlineBills = _storageService.getOfflineOpenBills()
         .where((e) {
@@ -459,7 +475,10 @@ class PosController extends GetxController with WidgetsBindingObserver {
         return;
       }
 
-      final response = await _apiProvider.get(ApiConstants.openBills);
+      final response = await _apiProvider.get(
+        ApiConstants.openBills,
+        options: _apiProvider.fastPosOptions(),
+      );
       if (response.data != null && response.data['success'] == true) {
         final List list = response.data['data'] ?? [];
 

@@ -476,9 +476,14 @@ class _PaymentModalViewState extends State<PaymentModalView> {
                 onPressed: (canProceed && !cartController.isProcessing.value)
                     ? () async {
                         HapticFeedback.mediumImpact();
-                        // Tutup modal pembayaran terlebih dahulu agar tidak menumpuk di latar belakang dialog sukses
-                        Navigator.of(context).pop();
-                        await cartController.processCheckout(context: context);
+                        await cartController.processCheckout(
+                          context: context,
+                          onBeforeShowSuccess: () {
+                            if (mounted && Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
+                          },
+                        );
                       }
                     : null,
                 style: ElevatedButton.styleFrom(
