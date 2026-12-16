@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import '../../../../core/constants/api_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../data/providers/api_provider.dart';
 import '../../../../data/models/printer_profile_model.dart';
 import '../../../../data/services/esc_pos_printer_service.dart';
 import '../../../transactions/views/widgets/receipt_view_dialog.dart';
@@ -305,7 +303,7 @@ class PaymentSuccessDialog {
                         onPressed: () async {
                           HapticFeedback.lightImpact();
                           if (receiptPayload != null) {
-                            if (printerService.isConnected.value) {
+                            if (printerService.hasCustomerPrinter) {
                               await printerService.printReceipt(receiptPayload);
                             } else {
                               ReceiptViewDialog.show(receiptPayload);
@@ -359,50 +357,13 @@ class PaymentSuccessDialog {
                                     printerService.hasPrinterForRole(PrinterRole.barista) ||
                                     printerService.hasPrinterForRole(PrinterRole.kitchen);
                                 if (hasAnyPrinter) {
-                                  final txId = transactionId ??
-                                      int.tryParse((receiptPayload?['transaction_id'] ?? receiptPayload?['id'])?.toString() ?? '');
-                                  bool printedSplit = false;
-                                  if (txId != null && txId > 0 && Get.isRegistered<ApiProvider>()) {
-                                    try {
-                                      final kRes = await Get.find<ApiProvider>().get(ApiConstants.kitchenTickets(txId));
-                                      if (kRes.statusCode == 200 && kRes.data['success'] == true) {
-                                        final kData = kRes.data['data'] as Map<String, dynamic>;
-                                        final barista = kData['barista'] as Map<String, dynamic>?;
-                                        final kitchen = kData['kitchen'] as Map<String, dynamic>?;
-                                        int printed = 0;
-                                        if (barista != null && barista['has_items'] == true && barista['escpos_base64'] != null) {
-                                          final baristaRole = printerService.hasPrinterForRole(PrinterRole.barista)
-                                              ? PrinterRole.barista
-                                              : PrinterRole.customer;
-                                          await printerService.printRawBase64(
-                                            barista['escpos_base64'].toString(),
-                                            label: 'Tiket Barista',
-                                            role: baristaRole,
-                                          );
-                                          printed++;
-                                        }
-                                        // Jika mode manual khusus Barista (Dapur sudah auto-print ke printer sendiri), jangan dobel cetak Dapur
-                                        if (!isBaristaManualOnly &&
-                                            kitchen != null &&
-                                            kitchen['has_items'] == true &&
-                                            kitchen['escpos_base64'] != null) {
-                                          if (printed > 0) await Future.delayed(const Duration(milliseconds: 500));
-                                          final kitchenRole = printerService.hasPrinterForRole(PrinterRole.kitchen)
-                                              ? PrinterRole.kitchen
-                                              : PrinterRole.customer;
-                                          await printerService.printRawBase64(
-                                            kitchen['escpos_base64'].toString(),
-                                            label: 'Tiket Dapur',
-                                            role: kitchenRole,
-                                          );
-                                          printed++;
-                                        }
-                                        if (printed > 0) printedSplit = true;
-                                      }
-                                    } catch (_) {}
-                                  }
-                                  if (!printedSplit && !isBaristaManualOnly) {
-                                    await printerService.printKitchenReceipt(kitchenPayload);
+                                  if (isBaristaManualOnly) {
+                                    await printerService.printBaristaTicketManual(kitchenPayload);
+                                  } else {
+                                    final printed = await printerService.printBaristaAndKitchenTickets(kitchenPayload);
+                                    if (!printed) {
+                                      await printerService.printKitchenReceipt(kitchenPayload);
+                                    }
                                   }
                                 } else {
                                   ReceiptViewDialog.showKitchen(kitchenPayload);

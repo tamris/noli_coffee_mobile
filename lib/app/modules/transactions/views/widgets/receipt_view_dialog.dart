@@ -489,13 +489,13 @@ class ReceiptViewDialog {
             label: const Text('Cetak Struk'),
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             onPressed: () async {
-              if (printerService.isConnected.value) {
-                await printerService.printReceipt(payload);
-                Get.back();
+              if (printerService.hasCustomerPrinter) {
+                final ok = await printerService.printReceipt(payload);
+                if (ok) Get.back();
               } else {
                 AppSnackbar.warning(
-                  'Printer Belum Terhubung',
-                  'Silakan sambungkan printer Bluetooth 58mm di menu Pengaturan.',
+                  'Printer Belum Diatur',
+                  'Tambahkan & aktifkan printer Struk Customer di Pengaturan → Manajemen Printer.',
                 );
               }
             },
@@ -811,13 +811,14 @@ class ReceiptViewDialog {
               ),
             ),
             onPressed: () async {
-              if (printerService.isConnected.value) {
-                await printerService.printKitchenReceipt(payload);
-                Get.back();
+              if (printerService.hasKitchenOrBaristaPrinter) {
+                final printed = await printerService.printBaristaAndKitchenTickets(payload);
+                final ok = printed || await printerService.printKitchenReceipt(payload);
+                if (ok) Get.back();
               } else {
                 AppSnackbar.warning(
-                  'Printer Belum Terhubung',
-                  'Silakan sambungkan printer Bluetooth 58mm di menu Pengaturan.',
+                  'Printer Belum Diatur',
+                  'Tambahkan & aktifkan printer Barista/Dapur di Pengaturan → Manajemen Printer.',
                 );
               }
             },

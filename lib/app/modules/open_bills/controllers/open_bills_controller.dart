@@ -382,7 +382,7 @@ class OpenBillsController extends GetxController {
 
       final payload = _buildOpenBillReceiptPayload(detailedBill);
 
-      if (_printerService.isConnected.value) {
+      if (_printerService.hasCustomerPrinter) {
         final success = await _printerService.printReceipt(payload);
         if (success) {
           AppSnackbar.success('Cetak Struk', 'Struk tagihan ${bill.billTitle} berhasil dicetak.');

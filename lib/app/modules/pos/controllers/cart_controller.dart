@@ -733,6 +733,7 @@ class CartController extends GetxController {
 
         final kitchenItems = items.map((e) => {
           'name': e.product.name,
+          'category_name': e.product.categoryName,
           'quantity': e.quantity,
           'notes': e.fullNotesString,
           'addons': e.addons.map((a) => {'name': a.name}).toList(),

@@ -418,7 +418,7 @@ class ShiftController extends GetxController {
           // Cetak struk rekapitulasi shift jika server mengembalikan receipt_payload
           if (response.data['receipt_payload'] != null && Get.isRegistered<EscPosPrinterService>()) {
             final printer = Get.find<EscPosPrinterService>();
-            if (printer.isConnected.value) {
+            if (printer.hasCustomerPrinter || printer.hasAnyActivePrinter) {
               await printer.printShiftReport(response.data['receipt_payload']);
             }
           }
@@ -553,7 +553,7 @@ class ShiftController extends GetxController {
 
     if (Get.isRegistered<EscPosPrinterService>()) {
       final printer = Get.find<EscPosPrinterService>();
-      if (printer.isConnected.value) {
+      if (printer.hasCustomerPrinter || printer.hasAnyActivePrinter) {
         await printer.printShiftReport(receiptPayload);
       }
     }
