@@ -42,10 +42,18 @@ class StorageService extends GetxService {
   static const String _keyCachedTodayStats = 'cached_today_stats';
   static const String _keyCachedTodayDate = 'cached_today_date';
   static const String _keyShowCupCapacity = 'pos_show_cup_capacity';
+  static const String _keyLastSeenAppVersion = 'last_seen_app_version';
 
   Future<StorageService> init() async {
     _prefs = await SharedPreferences.getInstance();
     return this;
+  }
+
+  // --- App Version / Release Notes ---
+  String? get lastSeenAppVersion => _prefs.getString(_keyLastSeenAppVersion);
+
+  Future<void> saveLastSeenAppVersion(String version) async {
+    await _prefs.setString(_keyLastSeenAppVersion, version);
   }
 
   // --- Notification Sound Settings (Presets & Custom) ---

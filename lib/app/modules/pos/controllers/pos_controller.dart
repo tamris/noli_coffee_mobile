@@ -11,7 +11,9 @@ import '../../../data/providers/api_provider.dart';
 import '../../../data/services/offline_sync_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/app_snackbar.dart';
+import '../../../core/widgets/release_notes_dialog.dart';
 import '../../../routes/app_routes.dart';
 import '../../shift/controllers/shift_controller.dart';
 
@@ -72,11 +74,25 @@ class PosController extends GetxController with WidgetsBindingObserver {
       _loadCachedBootstrap();
       // 2. Ambil data terbaru dari backend (bootstrap sudah menyertakan open_bills_count & occupied_tables)
       fetchBootstrap();
+      // 2B. Tampilkan popup Pembaruan Aplikasi 1x otomatis saat baru update ke versi terbaru
+      _checkAndShowReleaseNotesIfUpdated();
       // 3. Silent background sync setiap 30 detik agar perubahan pajak/harga & cutoff 05:00 langsung sinkron
       _autoSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
         if (await _checkSessionCutoff()) return;
         fetchBootstrap(isSilent: true);
       });
+    });
+  }
+
+  void _checkAndShowReleaseNotesIfUpdated() {
+    final lastSeen = _storageService.lastSeenAppVersion;
+    if (lastSeen == AppConstants.appVersion) return;
+    _storageService.saveLastSeenAppVersion(AppConstants.appVersion);
+    Future.delayed(const Duration(milliseconds: 700), () {
+      final ctx = Get.context;
+      if (ctx != null && ctx.mounted && Get.isDialogOpen != true) {
+        ReleaseNotesDialog.show(ctx, latestOnly: true);
+      }
     });
   }
 
