@@ -12,8 +12,8 @@ class ReleaseNote {
 
 class AppConstants {
   static const String appName = 'Noli Coffee POS';
-  static const String appVersion = '1.0.2';
-  static const String appBuild = '3';
+  static const String appVersion = '1.0.3';
+  static const String appBuild = '4';
   static const String appReleaseType = 'Stabil';
 
   static String get fullVersion => 'v$appVersion+$appBuild';
@@ -22,6 +22,15 @@ class AppConstants {
 
   /// Catatan pembaruan aplikasi (tambahkan versi baru di paling atas)
   static const List<ReleaseNote> releaseNotes = [
+    ReleaseNote(
+      version: '1.0.3',
+      date: '18 Des 2026',
+      highlights: [
+        'Perbaikan penuh Mode Offline: transaksi offline tidak akan hilang meski internet putus-nyambung berkali-kali dalam sehari.',
+        'Sinkronisasi Open Bill offline & pelunasan Open Bill saat offline kini berjalan penuh termasuk data member dan harga item.',
+        'Penyempurnaan sinkronisasi Buka & Tutup Shift offline agar data shift selalu aman dan akurat di server.',
+      ],
+    ),
     ReleaseNote(
       version: '1.0.2',
       date: '18 Des 2026',

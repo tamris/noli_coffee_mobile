@@ -1,8 +1,8 @@
 class ApiConstants {
   // Default Base URL for Android Emulator (10.0.2.2) or Physical Device via LAN
   // This can be modified dynamically at runtime in Settings
-  static const String defaultBaseUrl = 'https://nolicoffee.com/api';
-  static const String defaultStorageUrl = 'https://nolicoffee.com/storage';
+  static const String defaultBaseUrl = 'https://nolicoffees.com/api';
+  static const String defaultStorageUrl = 'https://nolicoffees.com/storage';
 
   // Auth Endpoints
   static const String cashiers = '/auth/cashiers';

@@ -75,14 +75,11 @@ class OfflineSyncService extends GetxService {
     final mm = now.month.toString().padLeft(2, '0');
     final dd = now.day.toString().padLeft(2, '0');
     final dayKey = '$yy$mm$dd';
-    // Nomor urut offline harian mulai dari 901 (901, 902, ...) agar tetap angka rapi
-    // seperti #901 dan tidak bentrok dengan urutan normal server (001, 002, ...).
-    final todayQueueCount = _storageService.getOfflineQueue().where((t) {
-      final id = t['offline_id']?.toString() ?? '';
-      return id.startsWith('NC-$dayKey-');
-    }).length;
-    final seq = 901 + todayQueueCount;
+    // Nomor urut offline harian persisten (901, 902, 903...) — tidak reset setelah sync
+    final seq = await _storageService.nextOfflineSequence(dayKey);
     final offlineId = 'NC-$dayKey-$seq';
+    // Token idempotensi unik per transaksi (tidak pernah bentrok walau app di-reinstall di hari sama)
+    final clientUuid = 'OFF-$dayKey-$seq-${now.microsecondsSinceEpoch}';
 
     double calculatedTotal = total ?? 0.0;
     if (calculatedTotal <= 0) {
@@ -98,6 +95,7 @@ class OfflineSyncService extends GetxService {
 
     final payload = {
       'offline_id': offlineId,
+      'client_uuid': clientUuid,
       'order_type': orderType,
       'table_number': tableNumber,
       'customer_name': customerName,
@@ -217,9 +215,13 @@ class OfflineSyncService extends GetxService {
     final queue = _storageService.getOfflineQueue();
     final activeShift = _storageService.activeShift;
     final closedShifts = _storageService.getOfflineClosedShifts();
+    final pendingOfflineBills = _storageService.getOfflineOpenBills();
 
-    // Jika tidak ada antrean transaksi, shift aktif offline, dan shift tertutup
-    if (queue.isEmpty && (activeShift == null || activeShift.id > 0) && closedShifts.isEmpty) {
+    // Jika tidak ada antrean transaksi, open bill offline, shift aktif offline, dan shift tertutup
+    if (queue.isEmpty &&
+        pendingOfflineBills.isEmpty &&
+        (activeShift == null || activeShift.id > 0) &&
+        closedShifts.isEmpty) {
       if (_apiProvider.isOnline.value) {
         final now = DateTime.now();
         await _storageService.saveLastSyncTime(now);
@@ -323,6 +325,8 @@ class OfflineSyncService extends GetxService {
               'order_type': bill['order_type'] ?? 'dine_in',
               'table_number': bill['table_number'],
               'customer_name': bill['customer_name'],
+              if (bill['customer_id'] != null) 'customer_id': bill['customer_id'],
+              if (bill['customer_phone'] != null) 'customer_phone': bill['customer_phone'],
               'discount_percent': bill['discount_percent'] ?? 0.0,
               'tax_percent': bill['tax_percent'] ?? 0.0,
               if (bId > 0) 'open_bill_id': bId,
@@ -342,6 +346,7 @@ class OfflineSyncService extends GetxService {
                 return {
                   'id': pId,
                   'quantity': d['quantity'] ?? 1,
+                  'price': (d['price'] as num?)?.toDouble() ?? 0.0,
                   'notes': d['notes'],
                   'addons': d['addons'] ?? [],
                 };
@@ -391,7 +396,23 @@ class OfflineSyncService extends GetxService {
         );
 
         if (response.data != null && response.data['success'] == true) {
-          await _storageService.clearOfflineQueue();
+          // Hapus HANYA transaksi yang benar-benar dikonfirmasi server (aman jika ada transaksi baru masuk saat sync)
+          final results = response.data['results'] as List?;
+          final confirmedIds = <String>{};
+          if (results != null && results.isNotEmpty) {
+            for (final r in results) {
+              if (r is Map && r['offline_id'] != null) {
+                confirmedIds.add(r['offline_id'].toString());
+              }
+            }
+          } else {
+            for (final q in queue) {
+              if (q['offline_id'] != null) {
+                confirmedIds.add(q['offline_id'].toString());
+              }
+            }
+          }
+          await _storageService.removeOfflineTransactionsByIds(confirmedIds);
           await _storageService.clearOfflineCompletedServerBillIds();
         }
       } else {
@@ -400,6 +421,7 @@ class OfflineSyncService extends GetxService {
 
       // 5. Sinkronisasi Offline Closed Shifts (Tutup shift resmi di server)
       if (closedShifts.isNotEmpty) {
+        bool allClosedShiftsSynced = true;
         for (final cs in closedShifts) {
           try {
             final actualCash = (cs['summary']?['actual_cash'] as num?)?.toDouble() ?? 0.0;
@@ -407,7 +429,7 @@ class OfflineSyncService extends GetxService {
             final endTime = cs['end_time']?.toString();
             final shiftId = int.tryParse(cs['shift_id']?.toString() ?? '0');
 
-            await _apiProvider.post(
+            final endRes = await _apiProvider.post(
               ApiConstants.endShift,
               data: {
                 'actual_cash': actualCash,
@@ -416,9 +438,19 @@ class OfflineSyncService extends GetxService {
                 if (shiftId != null && shiftId > 0) 'shift_id': shiftId,
               },
             );
-          } catch (_) {}
+            if (endRes.data == null || endRes.data['success'] != true) {
+              allClosedShiftsSynced = false;
+            }
+          } catch (e) {
+            // Jika 404 (shift sudah tertutup di server), anggap selesai; selain itu pertahankan di antrean
+            if (ApiProvider.isNetworkError(e)) {
+              allClosedShiftsSynced = false;
+            }
+          }
         }
-        await _storageService.clearOfflineClosedShifts();
+        if (allClosedShiftsSynced) {
+          await _storageService.clearOfflineClosedShifts();
+        }
       }
 
       refreshCount();
