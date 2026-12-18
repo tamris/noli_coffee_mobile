@@ -1320,7 +1320,10 @@ class EscPosPrinterService extends GetxService {
       buffer.write('${line32("Kembali", formatNumber(change))}\n');
     }
 
-    // 6b. KLAIM POIN STRUK (HANYA UNTUK GUEST / NON-MEMBER) ATAU INFO MEMBER
+    // 6b. QR CODE STRUK (FEEDBACK / KLAIM POIN LOYALTY SESUAI SETTING BACKEND)
+    final receiptQr = (payload['receipt_qr'] is Map)
+        ? Map<String, dynamic>.from(payload['receipt_qr'] as Map)
+        : null;
     final loyalty = (payload['loyalty'] is Map)
         ? payload['loyalty'] as Map<String, dynamic>
         : null;
@@ -1340,23 +1343,48 @@ class EscPosPrinterService extends GetxService {
 
     final bool isGuest = (customerPhone == null || customerPhone.isEmpty);
 
-    if (isGuest &&
+    String? finalQrUrl;
+    String? finalQrTitle;
+    String? finalQrSubtitle;
+
+    if (receiptQr != null) {
+      final String qrMode = receiptQr['mode']?.toString() ?? 'loyalty';
+      final String? qrUrl = receiptQr['url']?.toString();
+      if (qrMode != 'none' && qrUrl != null && qrUrl.isNotEmpty) {
+        finalQrUrl = qrUrl;
+        finalQrTitle = receiptQr['title']?.toString().isNotEmpty == true
+            ? receiptQr['title'].toString()
+            : (qrMode == 'feedback'
+                  ? 'BANTU NOLI JADI LEBIH BAIK!'
+                  : 'KLAIM POIN BELANJAAN INI!');
+        finalQrSubtitle = receiptQr['subtitle']?.toString().isNotEmpty == true
+            ? receiptQr['subtitle'].toString()
+            : (qrMode == 'feedback'
+                  ? 'Scan QR kasih masukan (30 dtk):'
+                  : 'Scan QR untuk kumpulkan poin:');
+      }
+    } else if (isGuest &&
         ((claimToken != null && claimToken.isNotEmpty) ||
             (claimUrl != null && claimUrl.isNotEmpty)) &&
         pointsEarned > 0) {
+      finalQrUrl = (claimUrl != null && claimUrl.isNotEmpty)
+          ? claimUrl
+          : 'https://nolicoffee.com/claim/$claimToken';
+      finalQrTitle = 'KLAIM POIN BELANJAAN INI!';
+      finalQrSubtitle = 'Scan QR untuk kumpulkan poin:';
+    }
+
+    if (finalQrUrl != null && finalQrUrl.isNotEmpty) {
       buffer.write('--------------------------------\n');
       buffer.write(alignCenter);
-      buffer.write('KLAIM POIN BELANJAAN INI!\n');
-      buffer.write('Scan QR untuk kumpulkan poin:\n');
+      buffer.write('$finalQrTitle\n');
+      buffer.write('$finalQrSubtitle\n');
 
       // Flush buffer sebelum menyisipkan byte binary QR Code ESC/POS
       outBytes.addAll(safeEncodeEscPos(buffer.toString()));
       buffer.clear();
 
-      final String finalClaimUrl = (claimUrl != null && claimUrl.isNotEmpty)
-          ? claimUrl
-          : 'https://nolicoffee.com/claim/$claimToken';
-      outBytes.addAll(buildEscPosQrCode(finalClaimUrl, moduleSize: 5));
+      outBytes.addAll(buildEscPosQrCode(finalQrUrl, moduleSize: 5));
 
       buffer.write(alignLeft);
     }

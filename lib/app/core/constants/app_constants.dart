@@ -12,8 +12,8 @@ class ReleaseNote {
 
 class AppConstants {
   static const String appName = 'Noli Coffee POS';
-  static const String appVersion = '1.0.1';
-  static const String appBuild = '2';
+  static const String appVersion = '1.0.2';
+  static const String appBuild = '3';
   static const String appReleaseType = 'Stabil';
 
   static String get fullVersion => 'v$appVersion+$appBuild';
@@ -22,6 +22,14 @@ class AppConstants {
 
   /// Catatan pembaruan aplikasi (tambahkan versi baru di paling atas)
   static const List<ReleaseNote> releaseNotes = [
+    ReleaseNote(
+      version: '1.0.2',
+      date: '18 Des 2026',
+      highlights: [
+        'Penambahan QR Code masukan pelanggan (feedback) otomatis pada struk cetak thermal & pratinjau struk.',
+        'Perapian teks keterangan QR Code agar lebih ringkas dan rapi di kertas struk 58mm.',
+      ],
+    ),
     ReleaseNote(
       version: '1.0.1',
       date: '17 Des 2026',

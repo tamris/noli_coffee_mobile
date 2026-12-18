@@ -71,6 +71,9 @@ class ReceiptViewDialog {
         ? double.tryParse(summary['change'].toString()) ?? 0
         : 0;
 
+    final receiptQr = (payload['receipt_qr'] is Map)
+        ? Map<String, dynamic>.from(payload['receipt_qr'] as Map)
+        : null;
     final loyalty = (payload['loyalty'] is Map)
         ? payload['loyalty'] as Map<String, dynamic>
         : null;
@@ -88,6 +91,39 @@ class ReceiptViewDialog {
               ? int.tryParse(payload['points_earned'].toString()) ?? 0
               : 0);
     final bool isGuest = (customerPhone == null || customerPhone.isEmpty);
+
+    String? previewQrUrl;
+    String previewQrTitle = 'KLAIM POIN BELANJAAN INI!';
+    String previewQrSubtitle = 'Scan QR untuk kumpulkan poin:';
+    String previewQrBadge = '[QR Code Klaim Poin]';
+
+    if (receiptQr != null) {
+      final String qrMode = receiptQr['mode']?.toString() ?? 'loyalty';
+      final String? qrUrl = receiptQr['url']?.toString();
+      if (qrMode != 'none' && qrUrl != null && qrUrl.isNotEmpty) {
+        previewQrUrl = qrUrl;
+        previewQrTitle = receiptQr['title']?.toString().isNotEmpty == true
+            ? receiptQr['title'].toString()
+            : (qrMode == 'feedback'
+                  ? 'BANTU NOLI JADI LEBIH BAIK!'
+                  : 'KLAIM POIN BELANJAAN INI!');
+        previewQrSubtitle = receiptQr['subtitle']?.toString().isNotEmpty == true
+            ? receiptQr['subtitle'].toString()
+            : (qrMode == 'feedback'
+                  ? 'Scan QR untuk kasih masukan'
+                  : 'Scan QR untuk kumpulkan poin:');
+        previewQrBadge = qrMode == 'feedback'
+            ? '[QR Code Feedback]'
+            : '[QR Code Klaim Poin]';
+      }
+    } else if (isGuest &&
+        ((claimToken != null && claimToken.isNotEmpty) ||
+            (claimUrl != null && claimUrl.isNotEmpty)) &&
+        pointsEarned > 0) {
+      previewQrUrl = (claimUrl != null && claimUrl.isNotEmpty)
+          ? claimUrl
+          : 'https://nolicoffee.com/claim/$claimToken';
+    }
 
     final footer = payload['footer'] ?? {};
     final footerMsg = footer['message'] ?? 'Terima Kasih Atas Kunjungannya!';
@@ -388,27 +424,24 @@ class ReceiptViewDialog {
                     CurrencyFormatter.formatWithoutSymbol(change),
                   ),
 
-                  // Loyalty Claim QR (Guest) atau Info Poin Member
-                  if (isGuest &&
-                      ((claimToken != null && claimToken.isNotEmpty) ||
-                          (claimUrl != null && claimUrl.isNotEmpty)) &&
-                      pointsEarned > 0) ...[
+                  // QR Code Struk (Feedback / Klaim Poin sesuai pengaturan backend)
+                  if (previewQrUrl != null && previewQrUrl.isNotEmpty) ...[
                     const Text(
                       '----------------------------------------',
                       style: TextStyle(fontSize: 10, color: Colors.black38),
                     ),
-                    const Text(
-                      'KLAIM POIN BELANJAAN INI!',
+                    Text(
+                      previewQrTitle,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Text(
-                      'Scan QR untuk kumpulkan poin:',
+                    Text(
+                      previewQrSubtitle,
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 9, color: Colors.black54),
+                      style: const TextStyle(fontSize: 9, color: Colors.black54),
                     ),
                     const SizedBox(height: 6),
                     Center(
@@ -422,17 +455,17 @@ class ReceiptViewDialog {
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Colors.black12),
                         ),
-                        child: const Column(
+                        child: Column(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.qr_code_2_rounded,
                               size: 52,
                               color: Colors.black87,
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
-                              '[QR Code Klaim Poin]',
-                              style: TextStyle(
+                              previewQrBadge,
+                              style: const TextStyle(
                                 fontSize: 8,
                                 color: Colors.black45,
                                 letterSpacing: 0.5,
