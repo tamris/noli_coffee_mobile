@@ -126,12 +126,16 @@ class PosController extends GetxController with WidgetsBindingObserver {
 
   /// Terapkan payload data bootstrap ke state aplikasi
   void _applyBootstrapData(Map<String, dynamic> data) {
-    // 1. Categories
+    // 1. Categories — Best Practice POS Kafe: Minuman dulu (Coffee -> Non-Coffee), lalu Snacks, lalu Main Course
     if (data['categories'] != null) {
       final List catList = data['categories'];
-      categories.assignAll(
-        catList.map((e) => CategoryModel.fromJson(e)).toList(),
-      );
+      final parsedCats = catList.map((e) => CategoryModel.fromJson(e)).toList();
+      parsedCats.sort((a, b) {
+        final prioDiff = _categorySortPriority(a.name).compareTo(_categorySortPriority(b.name));
+        if (prioDiff != 0) return prioDiff;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      categories.assignAll(parsedCats);
     }
 
     // 2. Products
@@ -347,14 +351,44 @@ class PosController extends GetxController with WidgetsBindingObserver {
       return nameMatch || skuMatch || barcodeMatch;
     }).toList();
 
-    // Sort: Produk aktif (true) di urutan awal, non-aktif (false) di paling bawah
+    // Sort: Produk aktif (true) di atas, non-aktif (false) di bawah;
+    // di dalam masing-masing grup diurutkan tetap A-Z agar posisi tombol tidak berubah-ubah (muscle memory kasir).
     list.sort((a, b) {
       if (a.isActive && !b.isActive) return -1;
       if (!a.isActive && b.isActive) return 1;
-      return 0;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
 
     return list;
+  }
+
+  /// Daftar kategori terurut otomatis (Coffee -> Non-Coffee/Tea -> Snacks -> Main Course/Food)
+  List<CategoryModel> get sortedCategories {
+    final list = List<CategoryModel>.from(categories);
+    list.sort((a, b) {
+      final prioDiff = _categorySortPriority(a.name).compareTo(_categorySortPriority(b.name));
+      if (prioDiff != 0) return prioDiff;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return list;
+  }
+
+  /// Prioritas urutan tab kategori kasir kafe: Coffee -> Non-Coffee/Tea -> Snacks -> Main Course/Food
+  int _categorySortPriority(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('non-coffee') || lower.contains('non coffee') || lower.contains('tea') || lower.contains('teh') || lower.contains('minuman') || lower.contains('drink')) {
+      return 2;
+    }
+    if (lower.contains('espresso') || lower.contains('coffee') || lower.contains('kopi')) {
+      return 1;
+    }
+    if (lower.contains('snack') || lower.contains('side') || lower.contains('pastry') || lower.contains('dessert') || lower.contains('cemilan') || lower.contains('bakery')) {
+      return 3;
+    }
+    if (lower.contains('main') || lower.contains('food') || lower.contains('makanan') || lower.contains('rice') || lower.contains('nasi') || lower.contains('mie') || lower.contains('pasta')) {
+      return 4;
+    }
+    return 5;
   }
 
   void selectCategory(int categoryId) {

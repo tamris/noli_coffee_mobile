@@ -466,7 +466,8 @@ class CartController extends GetxController {
       final shouldAutoPrintKitchen = cafeSettings?.autoPrintKitchen ?? false;
       final hasBaristaOrKitchenPrinter =
           _printerService.hasPrinterForRole(PrinterRole.barista) ||
-          _printerService.hasPrinterForRole(PrinterRole.kitchen);
+          _printerService.hasPrinterForRole(PrinterRole.kitchen) ||
+          _printerService.hasPrinterForRole(PrinterRole.captain);
       if (shouldAutoPrintKitchen || hasBaristaOrKitchenPrinter) {
         final kitchenPayload = {
           'header': {
@@ -680,7 +681,8 @@ class CartController extends GetxController {
         final shouldAutoPrintReceipt = cafeSettings?.autoPrintReceipt ?? true;
         final hasBaristaOrKitchenPrinter =
             _printerService.hasPrinterForRole(PrinterRole.barista) ||
-            _printerService.hasPrinterForRole(PrinterRole.kitchen);
+            _printerService.hasPrinterForRole(PrinterRole.kitchen) ||
+            _printerService.hasPrinterForRole(PrinterRole.captain);
         // Jika checkout berasal dari Open Bill, tiket Barista/Dapur sudah dicetak saat Simpan Bill
         // sehingga tidak dicetak ulang agar pesanan tidak dibuat dobel.
         final isFromOpenBill = savedOpenBillId != null;
@@ -985,7 +987,8 @@ class CartController extends GetxController {
       final offlineAutoPrintReceipt = offlineCafeSettings?.autoPrintReceipt ?? true;
       final offlineHasBaristaOrKitchen =
           _printerService.hasPrinterForRole(PrinterRole.barista) ||
-          _printerService.hasPrinterForRole(PrinterRole.kitchen);
+          _printerService.hasPrinterForRole(PrinterRole.kitchen) ||
+          _printerService.hasPrinterForRole(PrinterRole.captain);
       final offlineIsFromOpenBill = savedOpenBillId != null;
       final offlineAutoPrintKitchen = !offlineIsFromOpenBill &&
           (offlineHasBaristaOrKitchen || (offlineCafeSettings?.autoPrintKitchen ?? false));

@@ -41,10 +41,11 @@ class EscPosPrinterService extends GetxService {
   bool get hasCustomerPrinter =>
       hasPrinterForRole(PrinterRole.customer) || isConnected.value;
 
-  /// True jika ada printer aktif untuk Barista/Dapur (BT/LAN) atau socket BT aktif
+  /// True jika ada printer aktif untuk Barista/Dapur/Captain (BT/LAN) atau socket BT aktif
   bool get hasKitchenOrBaristaPrinter =>
       hasPrinterForRole(PrinterRole.barista) ||
       hasPrinterForRole(PrinterRole.kitchen) ||
+      hasPrinterForRole(PrinterRole.captain) ||
       isConnected.value;
 
   /// Antrean eksklusif (FIFO Async Mutex) untuk seluruh operasi Bluetooth
@@ -1704,7 +1705,8 @@ class EscPosPrinterService extends GetxService {
       final notes = (item is Map) ? item['notes']?.toString() : null;
       totalItems += qty;
 
-      buffer.write('${qty}x  $name\n');
+      final bool showCheckbox = payload['show_checkbox'] == true;
+      buffer.write(showCheckbox ? '[ ] ${qty}x $name\n' : '${qty}x  $name\n');
 
       // Format addon di tiket dapur: '   [+] Extra Shot' persis standar F&B pos-inventory
       final dynamic rawKitchenAddons = (item is Map)
@@ -2015,6 +2017,7 @@ class EscPosPrinterService extends GetxService {
       bool anyPrinted = false;
       final hasBarista = hasPrinterForRole(PrinterRole.barista);
       final hasKitchen = hasPrinterForRole(PrinterRole.kitchen);
+      final hasCaptain = hasPrinterForRole(PrinterRole.captain);
 
       // 1. Tiket Barista: HANYA dicetak jika ada printer dengan role Barista aktif
       if (hasBarista && baristaItems.isNotEmpty) {
@@ -2033,6 +2036,18 @@ class EscPosPrinterService extends GetxService {
           ..['items'] = kitchenItems;
         final bytes = List<int>.from(await generateKitchenReceiptBytes(kitchenPayload));
         final ok = await printToRole(PrinterRole.kitchen, bytes, label: 'Tiket Dapur');
+        if (ok) anyPrinted = true;
+      }
+
+      // 3. Captain Order (Waiters): Rekap SEMUA item (Minuman + Makanan) dengan kotak centang [ ]
+      final allCaptainItems = [...baristaItems, ...kitchenItems];
+      if (hasCaptain && allCaptainItems.isNotEmpty) {
+        final captainPayload = Map<String, dynamic>.from(payload)
+          ..['ticket_title'] = '*** CAPTAIN ORDER ***'
+          ..['show_checkbox'] = true
+          ..['items'] = allCaptainItems;
+        final bytes = List<int>.from(await generateKitchenReceiptBytes(captainPayload));
+        final ok = await printToRole(PrinterRole.captain, bytes, label: 'Captain Order');
         if (ok) anyPrinted = true;
       }
 

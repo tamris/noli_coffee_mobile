@@ -12,8 +12,8 @@ class ReleaseNote {
 
 class AppConstants {
   static const String appName = 'Noli Coffee POS';
-  static const String appVersion = '1.0.3';
-  static const String appBuild = '4';
+  static const String appVersion = '1.0.4';
+  static const String appBuild = '5';
   static const String appReleaseType = 'Stabil';
 
   static String get fullVersion => 'v$appVersion+$appBuild';
@@ -22,6 +22,14 @@ class AppConstants {
 
   /// Catatan pembaruan aplikasi (tambahkan versi baru di paling atas)
   static const List<ReleaseNote> releaseNotes = [
+    ReleaseNote(
+      version: '1.0.4',
+      date: '24 Des 2026',
+      highlights: [
+        'Penambahan Struk Captain Order (Waiters) dengan kotak centang [ ] untuk cek kelengkapan pesanan.',
+        'Urutan tab kategori dirapikan (Minuman, Snacks, lalu Makanan) dan urutan menu tetap A-Z agar kasir lebih cepat.',
+      ],
+    ),
     ReleaseNote(
       version: '1.0.3',
       date: '18 Des 2026',
