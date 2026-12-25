@@ -174,6 +174,7 @@ class PosController extends GetxController with WidgetsBindingObserver {
           name: s.taxName,
           rate: s.taxRate,
           mode: s.taxMode,
+          takeawayFee: s.takeawayFee,
         );
       }
     }

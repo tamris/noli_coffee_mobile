@@ -38,6 +38,7 @@ class CartController extends GetxController {
 
   final RxDouble discountPercent = 0.0.obs;
   final RxDouble taxPercent = 0.0.obs;
+  final RxDouble takeawayFeeConfig = 0.0.obs;
   final RxString paymentMethod = 'cash'.obs; // 'cash', 'qris', 'transfer', 'debit'
   final RxDouble paidAmount = 0.0.obs;
 
@@ -162,15 +163,21 @@ class CartController extends GetxController {
     required String name,
     required double rate,
     required String mode,
+    double? takeawayFee,
   }) {
     taxPercent.value = enabled ? rate : 0.0;
     taxName.value = name.isNotEmpty ? name : 'Pajak';
     taxMode.value = mode.isNotEmpty ? mode : 'exclude';
+    if (takeawayFee != null) {
+      takeawayFeeConfig.value = takeawayFee >= 0 ? takeawayFee : 0.0;
+    }
   }
 
   // --- Kalkulasi Realtime ---
   double get subtotal => items.fold(0.0, (sum, item) => sum + item.subtotal);
   double get discountAmount => (subtotal * discountPercent.value) / 100.0;
+  double get takeawayFee =>
+      (orderType.value == 'take_away' && items.isNotEmpty) ? takeawayFeeConfig.value : 0.0;
   double get taxAmount {
     final taxableBase = max(0.0, subtotal - discountAmount - pointsDiscountAmount - voucherDiscountAmount);
     if (taxPercent.value <= 0 || taxableBase <= 0) return 0.0;
@@ -181,7 +188,7 @@ class CartController extends GetxController {
   }
   double get grandTotal {
     final base = max(0.0, subtotal - discountAmount - pointsDiscountAmount - voucherDiscountAmount);
-    return taxMode.value == 'include' ? base : base + taxAmount;
+    return (taxMode.value == 'include' ? base : base + taxAmount) + takeawayFee;
   }
   double get changeAmount => (paymentMethod.value == 'cash') ? max(0.0, paidAmount.value - grandTotal) : 0.0;
   int get totalItemsCount => items.fold(0, (sum, item) => sum + item.quantity);
@@ -262,6 +269,7 @@ class CartController extends GetxController {
         name: s.taxName,
         rate: s.taxRate,
         mode: s.taxMode,
+        takeawayFee: s.takeawayFee,
       );
     } else {
       taxPercent.value = 0.0;
@@ -944,6 +952,7 @@ class CartController extends GetxController {
                 ? 'Voucher Produk'
                 : 'Voucher Diskon',
           'tax': taxAmount,
+          if (takeawayFee > 0) 'takeaway_fee': takeawayFee,
           'total': grandTotal,
           'payment_method': cleanPaymentMethod,
           'paid': currentPaid,

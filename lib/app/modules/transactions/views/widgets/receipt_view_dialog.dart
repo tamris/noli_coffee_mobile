@@ -50,6 +50,9 @@ class ReceiptViewDialog {
     final double tax = (summary['tax'] != null)
         ? double.tryParse(summary['tax'].toString()) ?? 0
         : 0;
+    final double takeawayFee = (summary['takeaway_fee'] != null)
+        ? double.tryParse(summary['takeaway_fee'].toString()) ?? 0
+        : 0;
     final double total = (summary['total'] != null)
         ? double.tryParse(summary['total'].toString()) ?? 0
         : 0;
@@ -400,6 +403,11 @@ class ReceiptViewDialog {
                     _buildReceiptRow(
                       'Pajak',
                       '+${CurrencyFormatter.formatWithoutSymbol(tax)}',
+                    ),
+                  if (takeawayFee > 0)
+                    _buildReceiptRow(
+                      'Biaya Take Away',
+                      '+${CurrencyFormatter.formatWithoutSymbol(takeawayFee)}',
                     ),
                   const Text(
                     '----------------------------------------',

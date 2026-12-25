@@ -1046,6 +1046,9 @@ class EscPosPrinterService extends GetxService {
     final double tax = (summary['tax'] != null)
         ? double.tryParse(summary['tax'].toString()) ?? 0
         : 0;
+    final double takeawayFee = (summary['takeaway_fee'] != null)
+        ? double.tryParse(summary['takeaway_fee'].toString()) ?? 0
+        : 0;
     final double total = (summary['total'] != null)
         ? double.tryParse(summary['total'].toString()) ?? 0
         : 0;
@@ -1290,6 +1293,10 @@ class EscPosPrinterService extends GetxService {
       final double taxNominal = (tax <= 100) ? (subtotal * tax / 100) : tax;
       final String taxLabel = 'Pajak${tax <= 100 ? " (${tax.toInt()}%)" : ""}';
       buffer.write('${line32(taxLabel, "+${formatNumber(taxNominal)}")}\n');
+    }
+
+    if (takeawayFee > 0) {
+      buffer.write('${line32("Biaya Take Away", "+${formatNumber(takeawayFee)}")}\n');
     }
 
     // 5. GRAND TOTAL (DOUBLE HEIGHT, BUKAN BOLD)
