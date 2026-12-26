@@ -195,13 +195,28 @@ class _PaymentModalViewState extends State<PaymentModalView> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Obx(() => Text(
-                              CurrencyFormatter.format(cartController.grandTotal),
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.accentDark(context),
-                              ),
+                        Obx(() => Column(
+                              children: [
+                                Text(
+                                  CurrencyFormatter.format(cartController.grandTotal),
+                                  style: TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.accentDark(context),
+                                  ),
+                                ),
+                                if (cartController.takeawayFee > 0) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Termasuk Biaya Take Away +${CurrencyFormatter.format(cartController.takeawayFee)}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.warningDark,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             )),
                       ],
                     ),

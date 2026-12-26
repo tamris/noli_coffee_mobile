@@ -24,9 +24,9 @@ class AppConstants {
   static const List<ReleaseNote> releaseNotes = [
     ReleaseNote(
       version: '1.0.5',
-      date: '25 Des 2026',
+      date: '26 Des 2026',
       highlights: [
-        'Dukungan Biaya Take Away otomatis sesuai pengaturan Admin Web (tampil di keranjang, pratinjau struk, dan struk thermal).',
+        'Dukungan Biaya Take Away otomatis sesuai pengaturan Admin Web (tampil jelas di keranjang, layar pembayaran, pratinjau struk, dan struk thermal).',
         'Perbaikan penyimpanan nomor meja kustom (> 10) agar tidak hilang saat membuka ulang pengaturan meja atau memilih member.',
       ],
     ),
