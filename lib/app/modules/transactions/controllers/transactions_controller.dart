@@ -138,10 +138,14 @@ class TransactionsController extends GetxController {
 
       final discountPercent = (item['discount_percent'] as num?)?.toDouble() ?? 0.0;
       final taxPercent = (item['tax_percent'] as num?)?.toDouble() ?? 0.0;
+      final takeawayFee = (item['takeaway_fee'] as num?)?.toDouble() ?? 0.0;
       final discountAmount = subtotalCalc * (discountPercent / 100);
       final taxAmount = (subtotalCalc - discountAmount) * (taxPercent / 100);
-      final total = subtotalCalc - discountAmount + taxAmount;
-      final change = max(0.0, paid - total);
+      final storedTotal = (item['total'] as num?)?.toDouble();
+      final total = (storedTotal != null && storedTotal > 0)
+          ? storedTotal
+          : (subtotalCalc - discountAmount + taxAmount + takeawayFee);
+      final change = (paymentMethod.toLowerCase() == 'cash') ? max(0.0, paid - total) : 0.0;
 
       // Synthetic negative ID based on index: -1, -2, -3...
       final syntheticId = -(i + 1);
@@ -157,6 +161,10 @@ class TransactionsController extends GetxController {
         tableNumber: tableNumber,
         customerName: customerName,
         paymentMethod: paymentMethod.toUpperCase() == 'CASH' ? 'TUNAI' : paymentMethod.toUpperCase(),
+        subtotal: subtotalCalc,
+        discount: discountAmount,
+        tax: taxAmount,
+        takeawayFee: takeawayFee,
         total: total,
         paid: paid,
         change: change,
@@ -342,8 +350,14 @@ class TransactionsController extends GetxController {
     final phone = cafeSettings?.phone ?? '';
 
     final cashierName = _storageService.user?.name ?? 'Kasir';
-    final subtotal = tx.details.fold<double>(0.0, (sum, d) => sum + d.subtotal);
-    final discount = (subtotal - tx.total) > 0 ? (subtotal - tx.total) : 0.0;
+    final subtotal = tx.subtotal > 0
+        ? tx.subtotal
+        : tx.details.fold<double>(0.0, (sum, d) => sum + d.subtotal);
+    final tax = tx.tax;
+    final takeawayFee = tx.takeawayFee;
+    final discount = tx.discount > 0
+        ? tx.discount
+        : max(0.0, subtotal + tax + takeawayFee - tx.total - tx.pointsDiscountAmount);
 
     String cleanPayMethod = tx.paymentMethod.replaceAll('(OFFLINE)', '').replaceAll('OFFLINE', '').trim();
     if (cleanPayMethod.isEmpty || cleanPayMethod == 'CASH' || cleanPayMethod == 'TUNAI') {
@@ -374,7 +388,10 @@ class TransactionsController extends GetxController {
       'summary': {
         'subtotal': subtotal,
         'discount': discount,
-        'tax': 0.0,
+        if (tx.pointsDiscountAmount > 0) 'points_discount': tx.pointsDiscountAmount,
+        if (tx.pointsRedeemed > 0) 'points_redeemed': tx.pointsRedeemed,
+        'tax': tax,
+        if (takeawayFee > 0) 'takeaway_fee': takeawayFee,
         'total': tx.total,
         'payment_method': cleanPayMethod,
         'paid': tx.paid,

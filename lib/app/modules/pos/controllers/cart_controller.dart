@@ -448,6 +448,7 @@ class CartController extends GetxController {
       'subtotal': subtotal,
       'discount': discountAmount,
       'tax': taxAmount,
+      'takeaway_fee': takeawayFee,
       'discount_percent': discountPercent.value,
       'tax_percent': taxPercent.value,
       'items_count': totalItemsCount,
@@ -652,6 +653,7 @@ class CartController extends GetxController {
     final savedOpenBillId = activeOpenBillId.value;
     final currentOrderType = orderType.value;
     final currentPaymentMethod = paymentMethod.value;
+    final currentTakeawayFee = takeawayFee;
     final currentPaid = (currentPaymentMethod == 'cash') ? paidAmount.value : grandTotal;
 
     try {
@@ -856,6 +858,7 @@ class CartController extends GetxController {
         paymentMethod: currentPaymentMethod,
         discountPercent: discountPercent.value,
         taxPercent: taxPercent.value,
+        takeawayFee: currentTakeawayFee,
         total: grandTotal,
         paid: currentPaid,
         items: itemsPayload,
@@ -952,7 +955,7 @@ class CartController extends GetxController {
                 ? 'Voucher Produk'
                 : 'Voucher Diskon',
           'tax': taxAmount,
-          if (takeawayFee > 0) 'takeaway_fee': takeawayFee,
+          if (currentTakeawayFee > 0) 'takeaway_fee': currentTakeawayFee,
           'total': grandTotal,
           'payment_method': cleanPaymentMethod,
           'paid': currentPaid,

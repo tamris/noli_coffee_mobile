@@ -465,6 +465,7 @@ class OpenBillsController extends GetxController {
         'subtotal': subtotal > 0 ? subtotal : bill.total,
         'discount': bill.discount,
         'tax': bill.tax,
+        if (bill.takeawayFee > 0) 'takeaway_fee': bill.takeawayFee,
         'total': bill.total,
         'payment_method': 'TAGIHAN (BILL)',
         'paid': 0.0,

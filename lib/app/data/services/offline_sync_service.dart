@@ -64,6 +64,7 @@ class OfflineSyncService extends GetxService {
     required String paymentMethod,
     double discountPercent = 0.0,
     double taxPercent = 0.0,
+    double takeawayFee = 0.0,
     double? total,
     required double paid,
     required List<Map<String, dynamic>> items,
@@ -89,7 +90,7 @@ class OfflineSyncService extends GetxService {
         final qty = int.tryParse(itm['quantity']?.toString() ?? '1') ?? 1;
         sub += p * qty;
       }
-      calculatedTotal = sub - (sub * discountPercent / 100) + (sub * taxPercent / 100);
+      calculatedTotal = sub - (sub * discountPercent / 100) + (sub * taxPercent / 100) + takeawayFee;
       if (calculatedTotal <= 0) calculatedTotal = paid;
     }
 
@@ -105,6 +106,7 @@ class OfflineSyncService extends GetxService {
       'payment_method': paymentMethod,
       'discount_percent': discountPercent,
       'tax_percent': taxPercent,
+      'takeaway_fee': takeawayFee,
       'total': calculatedTotal,
       'paid': paid,
       'items': items,
