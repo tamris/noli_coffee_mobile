@@ -9,6 +9,7 @@ import 'product_customization_sheet.dart';
 import 'order_header_card.dart';
 import 'member_selector_modal.dart';
 import 'redeem_points_dialog.dart';
+import 'table_selector_sheet.dart';
 
 class TabletCartPanel extends StatelessWidget {
   const TabletCartPanel({super.key});
@@ -603,8 +604,14 @@ class TabletCartPanel extends StatelessWidget {
                         child: OutlinedButton.icon(
                           onPressed: cartController.isCartEmpty
                               ? null
-                              : () {
+                              : () async {
                                   HapticFeedback.lightImpact();
+                                  final ok =
+                                      await TableSelectorSheet.ensureTableSelected(
+                                        context,
+                                        actionLabel: 'Lanjut Simpan Bill',
+                                      );
+                                  if (!ok || !context.mounted) return;
                                   cartController.saveOpenBill(context: context);
                                 },
                           icon: const Icon(
@@ -633,8 +640,14 @@ class TabletCartPanel extends StatelessWidget {
                         child: ElevatedButton.icon(
                           onPressed: cartController.isCartEmpty
                               ? null
-                              : () {
+                              : () async {
                                   HapticFeedback.lightImpact();
+                                  final ok =
+                                      await TableSelectorSheet.ensureTableSelected(
+                                        context,
+                                        actionLabel: 'Lanjut Bayar',
+                                      );
+                                  if (!ok || !context.mounted) return;
                                   PaymentModalView.show(context);
                                 },
                           icon: const Icon(Icons.payments_outlined, size: 18),

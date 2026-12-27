@@ -9,6 +9,7 @@ import 'product_customization_sheet.dart';
 import 'order_header_card.dart';
 import 'member_selector_modal.dart';
 import 'redeem_points_dialog.dart';
+import 'table_selector_sheet.dart';
 
 class CartBottomSheet extends StatelessWidget {
   const CartBottomSheet({super.key});
@@ -442,6 +443,12 @@ class CartBottomSheet extends StatelessWidget {
                               ? null
                               : () async {
                                   HapticFeedback.lightImpact();
+                                  final ok =
+                                      await TableSelectorSheet.ensureTableSelected(
+                                        context,
+                                        actionLabel: 'Lanjut Simpan Bill',
+                                      );
+                                  if (!ok || !context.mounted) return;
                                   Navigator.of(context).pop();
                                   await cartController.saveOpenBill(
                                     context: context,
@@ -466,8 +473,14 @@ class CartBottomSheet extends StatelessWidget {
                         child: ElevatedButton(
                           onPressed: cartController.isCartEmpty
                               ? null
-                              : () {
+                              : () async {
                                   HapticFeedback.lightImpact();
+                                  final ok =
+                                      await TableSelectorSheet.ensureTableSelected(
+                                        context,
+                                        actionLabel: 'Lanjut Bayar',
+                                      );
+                                  if (!ok || !context.mounted) return;
                                   Navigator.of(context).pop();
                                   WidgetsBinding.instance.addPostFrameCallback((
                                     _,
