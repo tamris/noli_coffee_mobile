@@ -12,8 +12,8 @@ class ReleaseNote {
 
 class AppConstants {
   static const String appName = 'Noli Coffee POS';
-  static const String appVersion = '1.0.6';
-  static const String appBuild = '7';
+  static const String appVersion = '1.0.7';
+  static const String appBuild = '8';
   static const String appReleaseType = 'Stabil';
 
   static String get fullVersion => 'v$appVersion+$appBuild';
@@ -22,6 +22,16 @@ class AppConstants {
 
   /// Catatan pembaruan aplikasi (tambahkan versi baru di paling atas)
   static const List<ReleaseNote> releaseNotes = [
+    ReleaseNote(
+      version: '1.0.7',
+      date: '2 Jan 2027',
+      highlights: [
+        'Tampilan nomor meja di tiket Barista, Dapur, dan Captain Order kini lebih besar dan tegas agar mudah dibaca.',
+        'Transisi otomatis ke Mode Offline saat server pemeliharaan atau internet putus, lengkap dengan notifikasi saat koneksi pulih.',
+        'Tampilan Manajemen Printer lebih rapi dengan pengunci tugas otomatis agar tidak ada dua printer dengan tugas sama.',
+        'Fitur cek pembaruan aplikasi langsung dari dalam aplikasi.',
+      ],
+    ),
     ReleaseNote(
       version: '1.0.6',
       date: '27 Des 2026',
